@@ -45,7 +45,7 @@ class MapParser:
             with open(self.path, encoding="utf-8") as config_file:
                 return self.parse_line(config_file.read())
 
-        except OSError as e:
+        except (OSError, FileNotFoundError) as e:
             raise ParseError(f"Can't open file '{self.path}': {e}")
 
     def parse_line(self, text: str) -> None:
@@ -89,7 +89,7 @@ class MapParser:
             elif key in HUB_KEYS:
                 self._parse_hub(line_nb, key, value)
             elif key == "connection":
-                self._parse_connection(line_nb, value)
+                self._parse_connection(line_nb, key, value)
             else:
                 raise ParseError(f"line {line_nb}: unknown key '{key}'")
 
@@ -107,45 +107,14 @@ class MapParser:
                 raise ParseError(
                     f"line {line_nb}: '{key}'='<name> <x> <y>' was expected"
                 )
-            for token in data:
-                if '-' in token:
-                    raise ParseError(
-                        f"line {line_nb}: '-' is not allowed in hub "
-                        f"name/coordinates (found in '{token}')"
-                    )
+            if '-' in data[0]:
+                raise ParseError(
+                    f"line {line_nb}: '-' is not allowed in hub name"
+                )
 
             meta_data: dict = {}
             if bracket:
-                if not meta_text.endswith(']'):
-                    raise ParseError(
-                        f"line {line_nb}: metadata block is missing "
-                        "closing ']'"
-                    )
-                meta_tokens = meta_text[:-1].split(' ')
-                for meta_token in meta_tokens:
-                    if '=' not in meta_token:
-                        raise ParseError(
-                            f"line {line_nb}: invalid metadata tag "
-                            f"'{meta_token}', expected '<key>=<value>'"
-                        )
-                    meta_key, meta_value = meta_token.split('=', 1)
-                    if not meta_key:
-                        raise ParseError(
-                            f"line {line_nb}: metadata tag '{meta_token}' "
-                            "is missing a key"
-                        )
-                    if meta_key in meta_data:
-                        raise ParseError(
-                            f"line {line_nb}: metadata key '{meta_key}' "
-                            "is defined more than once"
-                        )
-                    if key == "hub" and meta_key == "max_drones":
-                        if int(meta_value) <= 0:
-                            raise ParseError(
-                                f"line {line_nb}: 'max_drones' must be a "
-                                f"positive integer, got '{meta_value}'"
-                            )
-                    meta_data[meta_key] = meta_value
+                meta_data = self._parse_metadata(line_nb, meta_text, meta_data, key)
 
             zone_str = meta_data.get("zone")
             zone = ZoneType.Normal
@@ -176,13 +145,89 @@ class MapParser:
                 self.hubs[hub.name] = hub
             else:
                 raise ParseError(
-                    f"line {line_nb}: '{key}' is defined more than once"
-                )
+                    f"line {line_nb}: '{key}' is defined more than once")
             self._hub_names.add(hub.name)
+
         except (ValueError, TypeError, UnboundLocalError, NameError) as e:
             raise ParseError(
                 f"line {line_nb}: invalid '{key}' definition - {e}"
             )
 
-    def _parse_connection(self, line_nb: int, value: str) -> None:
-        pass
+    def _parse_metadata(self, line_nb: int, meta_text: str, meta_data: dict, key: str):
+        if not meta_text.endswith(']'):
+            raise ParseError(
+                f"line {line_nb}: metadata block is missing "
+                "closing ']'"
+            )
+        meta_tokens = meta_text[:-1].split(' ')
+        for meta_token in meta_tokens:
+            if '=' not in meta_token:
+                raise ParseError(
+                    f"line {line_nb}: invalid metadata tag "
+                    f"'{meta_token}', expected '<key>=<value>'"
+                )
+            meta_key, meta_value = meta_token.split('=', 1)
+            if not meta_key:
+                raise ParseError(
+                    f"line {line_nb}: metadata tag '{meta_token}' "
+                    "is missing a key"
+                )
+            if meta_key in meta_data:
+                raise ParseError(
+                    f"line {line_nb}: metadata key '{meta_key}' "
+                    "is defined more than once"
+                )
+            if key == "hub" and meta_key == "max_drones":
+                if int(meta_value) <= 0:
+                    raise ParseError(
+                        f"line {line_nb}: 'max_drones' must be a "
+                        f"positive integer, got '{meta_value}'"
+                    )
+            meta_data[meta_key] = meta_value
+            
+        return meta_data
+
+    def _parse_connection(self, line_nb: int, key: str, value: str) -> None:
+        conn_text, bracket, meta_text = value.partition('[')
+        conn_data = conn_text.strip().split('-')
+
+        if len(conn_data) != 2 or not all(n.strip() for n in conn_data):
+            raise ParseError(f"line {line_nb}: invalid connection "
+                              "format or '-' used in zone name")
+    
+        a = conn_data[0].strip()
+        b = conn_data[1].strip()
+
+        if a not in self._hub_names or b not in self._hub_names: 
+            raise ParseError(
+                f"line {line_nb}: connection references undefined hubs "
+                f"('{a}' or '{b}')")
+        
+        if a == b:
+            raise ParseError(
+                f"line {line_nb}: a hub cannot connect to itself ('{a}')")
+
+        pair = frozenset([a, b])
+        if pair in self._conn_keys:
+            raise ParseError(
+                f"line {line_nb}: duplicate connection '{a}-{b}'")
+        self._conn_keys.add(pair)
+
+        hub_metadata = {}
+        if bracket:
+            hub_metadata = self._parse_metadata(
+                line_nb, meta_text, hub_metadata, key)
+
+        try:
+            capacity = hub_metadata.get("max_link_capacity", 1)
+            capacity = int(capacity)
+            if capacity <= 0:
+                raise ValueError()
+            conn = Connection(a, b, capacity)
+            self.connections.append(conn)
+
+        except ValueError as e:
+            raise ParseError("hata", e)
+
+def build(path) -> MapParser:
+    return MapParser(path).read_config()
