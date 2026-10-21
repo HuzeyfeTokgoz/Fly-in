@@ -10,6 +10,9 @@ class Simulation:
         self.hubs = data.hubs
         self.connections = data.connections
 
+        self.node_res: dict[tuple[str, int], int] = {}
+        self.edge_res: dict[tuple[str, str, int], int] = {}
+
         self.graph: dict[str, list[dict]] = self._build_graph()
 
     def _build_graph(self) -> dict[str, list[dict]]:
@@ -36,11 +39,12 @@ class Simulation:
         start_node = self.start.name
         end_node = self.end.name
 
-        queue = deque([(start_node, [start_node])])
-        visited = {start_node}
+        #(Mevcut_Düğüm, Mevcut_Tur, İzlenen_Yol)
+        queue = deque([(start_node, 0, [start_node])])
+        visited = {(start_node, 0)}
 
         while queue:
-            current, path = queue.popleft()
+            current, current_turn, path = queue.popleft()
 
             if current == end_node:
                 print(f"path found {path}")
@@ -48,11 +52,27 @@ class Simulation:
 
             for neig_data in self.graph[current]:
                 neig_name = neig_data["neig"]
+                link_capacity = neig_data["capacity"]
 
+                if neig_name in self.hubs:
+                    target_hub = self.hubs[neig_name]
+                    zone_type = target_hub.zone.value
+                    hub_capacity = target_hub.max_drones
+                else:
+                    zone_type = "normal"
+                    hub_capacity = float('inf')
 
-                if neig_name not in visited:
-                    visited.add(neig_name)
-                    queue.append((neig_name, path + [neig_name]))
+                if zone_type == "blocked":
+                    continue
+
+                turn_value = 1
+                if zone_type == "restricted":
+                    turn_value == 2
+                next_turn = current_turn + turn_value
+
+                if (neig_name, next_turn) not in visited:
+                    visited.add(neig_name, next_turn)
+                    queue.append((neig_name, next_turn, path + [neig_name]))
         print (visited)
         return visited
 
