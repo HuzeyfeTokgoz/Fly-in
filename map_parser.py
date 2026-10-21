@@ -3,11 +3,13 @@ from dataclasses import dataclass
 from enum import Enum
 
 HUB_KEYS = ["start_hub", "end_hub", "hub"]
+HUB_META_KEYS = ["zone", "color", "max_drones"]
+CONN_META_KEYS = ["max_link_capacity"]
 
 
 class ZoneType(Enum):
-    Normal = "normal"
-    Blocked = "blocked"
+    NORMAL = "normal"
+    BLOCKED = "blocked"
     RESTRICTED = "restricted"
     PRIORITY = "priority"
 
@@ -17,7 +19,7 @@ class Hub:
     name: str
     x: int
     y: int
-    Zone: ZoneType = ZoneType.Normal
+    zone: ZoneType = ZoneType.NORMAL
     color: str | None = None
     max_drones: int = 1
 
@@ -43,10 +45,10 @@ class MapParser:
     def read_config(self) -> None:
         try:
             with open(self.path, encoding="utf-8") as config_file:
-                return self.parse_line(config_file.read())
-
-        except (OSError, FileNotFoundError) as e:
-            raise ParseError(f"Can't open file '{self.path}': {e}")
+                text = config_file.read()
+        except (OSError, UnicodeDecodeError) as e:
+            raise ParseError(f"Can't read file '{self.path}': {e}")
+        self.parse_line(text)
 
     def parse_line(self, text: str) -> None:
         for line_nb, line in enumerate(text.splitlines(), start=1):
@@ -102,8 +104,8 @@ class MapParser:
         try:
             hub_text, bracket, meta_text = value.partition('[')
 
-            data = hub_text.strip().split(' ')
-            if not data or len(data) != 3:
+            data = hub_text.split()
+            if len(data) != 3:
                 raise ParseError(
                     f"line {line_nb}: '{key}'='<name> <x> <y>' was expected"
                 )
@@ -114,10 +116,11 @@ class MapParser:
 
             meta_data: dict = {}
             if bracket:
-                meta_data = self._parse_metadata(line_nb, meta_text, meta_data, key)
+                meta_data = self._parse_metadata(
+                    line_nb, meta_text, meta_data, key)
 
             zone_str = meta_data.get("zone")
-            zone = ZoneType.Normal
+            zone = ZoneType.NORMAL
             if zone_str:
                 zone = ZoneType(zone_str)
 
@@ -148,18 +151,20 @@ class MapParser:
                     f"line {line_nb}: '{key}' is defined more than once")
             self._hub_names.add(hub.name)
 
-        except (ValueError, TypeError, UnboundLocalError, NameError) as e:
+        except (ValueError, TypeError) as e:
             raise ParseError(
                 f"line {line_nb}: invalid '{key}' definition - {e}"
             )
 
-    def _parse_metadata(self, line_nb: int, meta_text: str, meta_data: dict, key: str):
+    def _parse_metadata(
+        self, line_nb: int, meta_text: str, meta_data: dict, key: str
+    ) -> dict:
         if not meta_text.endswith(']'):
             raise ParseError(
                 f"line {line_nb}: metadata block is missing "
                 "closing ']'"
             )
-        meta_tokens = meta_text[:-1].split(' ')
+        meta_tokens = meta_text[:-1].split()
         for meta_token in meta_tokens:
             if '=' not in meta_token:
                 raise ParseError(
@@ -171,6 +176,12 @@ class MapParser:
                 raise ParseError(
                     f"line {line_nb}: metadata tag '{meta_token}' "
                     "is missing a key"
+                )
+            allowed = CONN_META_KEYS if key == "connection" else HUB_META_KEYS
+            if meta_key not in allowed:
+                raise ParseError(
+                    f"line {line_nb}: unknown metadata key '{meta_key}', "
+                    f"expected one of: {', '.join(allowed)}"
                 )
             if meta_key in meta_data:
                 raise ParseError(
@@ -184,7 +195,7 @@ class MapParser:
                         f"positive integer, got '{meta_value}'"
                     )
             meta_data[meta_key] = meta_value
-            
+
         return meta_data
 
     def _parse_connection(self, line_nb: int, key: str, value: str) -> None:
@@ -193,16 +204,16 @@ class MapParser:
 
         if len(conn_data) != 2 or not all(n.strip() for n in conn_data):
             raise ParseError(f"line {line_nb}: invalid connection "
-                              "format or '-' used in zone name")
-    
+                             "format or '-' used in zone name")
+
         a = conn_data[0].strip()
         b = conn_data[1].strip()
 
-        if a not in self._hub_names or b not in self._hub_names: 
+        if a not in self._hub_names or b not in self._hub_names:
             raise ParseError(
                 f"line {line_nb}: connection references undefined hubs "
                 f"('{a}' or '{b}')")
-        
+
         if a == b:
             raise ParseError(
                 f"line {line_nb}: a hub cannot connect to itself ('{a}')")
@@ -213,21 +224,24 @@ class MapParser:
                 f"line {line_nb}: duplicate connection '{a}-{b}'")
         self._conn_keys.add(pair)
 
-        hub_metadata = {}
+        hub_metadata: dict[str, str] = {}
         if bracket:
             hub_metadata = self._parse_metadata(
                 line_nb, meta_text, hub_metadata, key)
 
+        raw = hub_metadata.get("max_link_capacity", "1")
         try:
-            capacity = hub_metadata.get("max_link_capacity", 1)
-            capacity = int(capacity)
-            if capacity <= 0:
-                raise ValueError()
-            conn = Connection(a, b, capacity)
-            self.connections.append(conn)
+            capacity = int(raw)
+        except ValueError:
+            capacity = 0
+        if capacity <= 0:
+            raise ParseError(
+                f"line {line_nb}: 'max_link_capacity' must be a positive "
+                f"integer, got '{raw}'")
+        self.connections.append(Connection(a, b, capacity))
 
-        except ValueError as e:
-            raise ParseError("hata", e)
 
-def build(path) -> MapParser:
-    return MapParser(path).read_config()
+def build(path: str) -> MapParser:
+    parser = MapParser(path)
+    parser.read_config()
+    return parser
