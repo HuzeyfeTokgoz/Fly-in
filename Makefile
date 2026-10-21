@@ -1,11 +1,11 @@
 PYTHON = python3
-MAIN   = fly-in.py
+MAIN   = fly_in.py
 
 install:
 	$(PYTHON) -m pip install flake8 mypy
 
 run:
-	$(PYTHON) $(MAIN)
+	$(PYTHON) $(MAIN) $(MAP)
 
 debug:
 	$(PYTHON) -m pdb $(MAIN)

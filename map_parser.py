@@ -101,60 +101,65 @@ class MapParser:
             raise ParseError("no 'end_hub' defined")
 
     def _parse_hub(self, line_nb: int, key: str, value: str) -> None:
-        try:
-            hub_text, bracket, meta_text = value.partition('[')
+        hub_text, bracket, meta_text = value.partition('[')
 
-            data = hub_text.split()
-            if len(data) != 3:
-                raise ParseError(
-                    f"line {line_nb}: '{key}'='<name> <x> <y>' was expected"
-                )
-            if '-' in data[0]:
-                raise ParseError(
-                    f"line {line_nb}: '-' is not allowed in hub name"
-                )
-
-            meta_data: dict = {}
-            if bracket:
-                meta_data = self._parse_metadata(
-                    line_nb, meta_text, meta_data, key)
-
-            zone_str = meta_data.get("zone")
-            zone = ZoneType.NORMAL
-            if zone_str:
-                zone = ZoneType(zone_str)
-
-            max_drones = 1
-            if key == "hub":
-                max_drones = int(meta_data.get("max_drones", 1))
-
-            hub = Hub(
-                    data[0], int(data[1]), int(data[2]),
-                    zone,
-                    meta_data.get("color"),
-                    max_drones
-            )
-
-            if hub.name in self._hub_names:
-                raise ParseError(
-                    f"line {line_nb}: zone name '{hub.name}' is already used"
-                )
-
-            if not self.start and key == HUB_KEYS[0]:
-                self.start = hub
-            elif not self.end and key == HUB_KEYS[1]:
-                self.end = hub
-            elif key == HUB_KEYS[2]:
-                self.hubs[hub.name] = hub
-            else:
-                raise ParseError(
-                    f"line {line_nb}: '{key}' is defined more than once")
-            self._hub_names.add(hub.name)
-
-        except (ValueError, TypeError) as e:
+        data = hub_text.split()
+        if len(data) != 3:
             raise ParseError(
-                f"line {line_nb}: invalid '{key}' definition - {e}"
+                f"line {line_nb}: '{key}'='<name> <x> <y>' was expected"
             )
+        if '-' in data[0]:
+            raise ParseError(
+                f"line {line_nb}: '-' is not allowed in hub name"
+            )
+
+        try:
+            x = int(data[1])
+            y = int(data[2])
+        except ValueError:
+            raise ParseError(
+                f"line {line_nb}: coordinates must be integers, "
+                f"got '{data[1]}' and '{data[2]}'"
+            )
+
+        meta_data: dict = {}
+        if bracket:
+            meta_data = self._parse_metadata(
+                line_nb, meta_text, meta_data, key)
+
+        zone_str = meta_data.get("zone")
+        zone = ZoneType.NORMAL
+        if zone_str:
+            try:
+                zone = ZoneType(zone_str)
+            except ValueError:
+                allowed = ", ".join(z.value for z in ZoneType)
+                raise ParseError(
+                    f"line {line_nb}: invalid zone type '{zone_str}', "
+                    f"expected one of: {allowed}"
+                )
+
+        max_drones = 1
+        if key == "hub":
+            max_drones = int(meta_data.get("max_drones", 1))
+
+        hub = Hub(data[0], x, y, zone, meta_data.get("color"), max_drones)
+
+        if hub.name in self._hub_names:
+            raise ParseError(
+                f"line {line_nb}: zone name '{hub.name}' is already used"
+            )
+
+        if not self.start and key == HUB_KEYS[0]:
+            self.start = hub
+        elif not self.end and key == HUB_KEYS[1]:
+            self.end = hub
+        elif key == HUB_KEYS[2]:
+            self.hubs[hub.name] = hub
+        else:
+            raise ParseError(
+                f"line {line_nb}: '{key}' is defined more than once")
+        self._hub_names.add(hub.name)
 
     def _parse_metadata(
         self, line_nb: int, meta_text: str, meta_data: dict, key: str
@@ -189,7 +194,11 @@ class MapParser:
                     "is defined more than once"
                 )
             if key == "hub" and meta_key == "max_drones":
-                if int(meta_value) <= 0:
+                try:
+                    max_drones = int(meta_value)
+                except ValueError:
+                    max_drones = 0
+                if max_drones <= 0:
                     raise ParseError(
                         f"line {line_nb}: 'max_drones' must be a "
                         f"positive integer, got '{meta_value}'"
