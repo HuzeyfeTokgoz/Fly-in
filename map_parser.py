@@ -1,10 +1,18 @@
-from error import ParseError
 from dataclasses import dataclass
 from enum import Enum
 
-HUB_KEYS = ["start_hub", "end_hub", "hub"]
-HUB_META_KEYS = ["zone", "color", "max_drones"]
-CONN_META_KEYS = ["max_link_capacity"]
+from error import ParseError
+
+START_KEY = "start_hub"
+END_KEY = "end_hub"
+HUB_KEY = "hub"
+CONNECTION_KEY = "connection"
+DRONES_KEY = "nb_drones"
+
+HUB_KEYS = (START_KEY, END_KEY, HUB_KEY)
+TERMINAL_KEYS = (START_KEY, END_KEY)
+HUB_META_KEYS = ("zone", "color", "max_drones")
+CONN_META_KEYS = ("max_link_capacity",)
 
 
 class ZoneType(Enum):
@@ -21,7 +29,10 @@ class Hub:
     y: int
     zone: ZoneType = ZoneType.NORMAL
     color: str | None = None
-    max_drones: int = 1
+    max_drones: int | None = 1
+
+    def can_accept(self, occupancy: int) -> bool:
+        return self.max_drones is None or occupancy < self.max_drones
 
 
 @dataclass
@@ -32,7 +43,7 @@ class Connection:
 
 
 class MapParser:
-    def __init__(self, path: str):
+    def __init__(self, path: str) -> None:
         self.path = path
         self.nb_drones: int | None = None
         self.start: Hub | None = None
@@ -41,6 +52,15 @@ class MapParser:
         self.connections: list[Connection] = []
         self._conn_keys: set[frozenset[str]] = set()
         self._hub_names: set[str] = set()
+
+    def all_hubs(self) -> dict[str, Hub]:
+        hubs: dict[str, Hub] = {}
+        if self.start is not None:
+            hubs[self.start.name] = self.start
+        if self.end is not None:
+            hubs[self.end.name] = self.end
+        hubs.update(self.hubs)
+        return hubs
 
     def read_config(self) -> None:
         try:
@@ -64,41 +84,42 @@ class MapParser:
             key = key.strip()
             value = value.strip()
 
-            if self.nb_drones is None and key != "nb_drones":
+            if self.nb_drones is None and key != DRONES_KEY:
                 raise ParseError(
-                    f"line {line_nb}: the first line should be 'nb_drones'"
+                    f"line {line_nb}: the first line should be "
+                    f"'{DRONES_KEY}'"
                 )
-            elif self.nb_drones is not None and key == "nb_drones":
+            elif self.nb_drones is not None and key == DRONES_KEY:
                 raise ParseError(
-                    f"line {line_nb}: 'nb_drones' has been defined "
+                    f"line {line_nb}: '{DRONES_KEY}' has been defined "
                     "more than once"
                 )
 
-            if key == "nb_drones":
-                try:
-                    nb_drones = int(value)
-                except ValueError:
-                    raise ParseError(
-                        f"line {line_nb}: 'nb_drones' must be a positive "
-                        f"integer, got '{value}'"
-                    )
-                if nb_drones <= 0:
-                    raise ParseError(
-                        f"line {line_nb}: 'nb_drones' must be a positive "
-                        f"integer, got '{value}'"
-                    )
-                self.nb_drones = nb_drones
+            if key == DRONES_KEY:
+                self.nb_drones = self._parse_nb_drones(line_nb, value)
             elif key in HUB_KEYS:
                 self._parse_hub(line_nb, key, value)
-            elif key == "connection":
+            elif key == CONNECTION_KEY:
                 self._parse_connection(line_nb, key, value)
             else:
                 raise ParseError(f"line {line_nb}: unknown key '{key}'")
 
         if self.start is None:
-            raise ParseError("no 'start_hub' defined")
+            raise ParseError(f"no '{START_KEY}' defined")
         if self.end is None:
-            raise ParseError("no 'end_hub' defined")
+            raise ParseError(f"no '{END_KEY}' defined")
+
+    def _parse_nb_drones(self, line_nb: int, value: str) -> int:
+        try:
+            nb_drones = int(value)
+        except ValueError:
+            nb_drones = 0
+        if nb_drones <= 0:
+            raise ParseError(
+                f"line {line_nb}: '{DRONES_KEY}' must be a positive "
+                f"integer, got '{value}'"
+            )
+        return nb_drones
 
     def _parse_hub(self, line_nb: int, key: str, value: str) -> None:
         hub_text, bracket, meta_text = value.partition('[')
@@ -122,25 +143,21 @@ class MapParser:
                 f"got '{data[1]}' and '{data[2]}'"
             )
 
-        meta_data: dict = {}
+        meta_data: dict[str, str] = {}
         if bracket:
             meta_data = self._parse_metadata(
                 line_nb, meta_text, meta_data, key)
 
-        zone_str = meta_data.get("zone")
-        zone = ZoneType.NORMAL
-        if zone_str:
-            try:
-                zone = ZoneType(zone_str)
-            except ValueError:
-                allowed = ", ".join(z.value for z in ZoneType)
-                raise ParseError(
-                    f"line {line_nb}: invalid zone type '{zone_str}', "
-                    f"expected one of: {allowed}"
-                )
+        zone = self._parse_zone_type(line_nb, meta_data.get("zone"))
+        if key in TERMINAL_KEYS and zone is ZoneType.BLOCKED:
+            raise ParseError(
+                f"line {line_nb}: '{key}' cannot be a blocked zone"
+            )
 
-        max_drones = 1
-        if key == "hub":
+        # The subject ignores max_drones on the start and end hubs:
+        # both are unlimited, which None encodes here.
+        max_drones: int | None = None
+        if key == HUB_KEY:
             max_drones = int(meta_data.get("max_drones", 1))
 
         hub = Hub(data[0], x, y, zone, meta_data.get("color"), max_drones)
@@ -150,20 +167,38 @@ class MapParser:
                 f"line {line_nb}: zone name '{hub.name}' is already used"
             )
 
-        if not self.start and key == HUB_KEYS[0]:
+        if key == START_KEY:
+            if self.start is not None:
+                raise ParseError(
+                    f"line {line_nb}: '{key}' is defined more than once")
             self.start = hub
-        elif not self.end and key == HUB_KEYS[1]:
+        elif key == END_KEY:
+            if self.end is not None:
+                raise ParseError(
+                    f"line {line_nb}: '{key}' is defined more than once")
             self.end = hub
-        elif key == HUB_KEYS[2]:
-            self.hubs[hub.name] = hub
         else:
-            raise ParseError(
-                f"line {line_nb}: '{key}' is defined more than once")
+            self.hubs[hub.name] = hub
         self._hub_names.add(hub.name)
 
+    def _parse_zone_type(
+        self, line_nb: int, zone_str: str | None
+    ) -> ZoneType:
+        if not zone_str:
+            return ZoneType.NORMAL
+        try:
+            return ZoneType(zone_str)
+        except ValueError:
+            allowed = ", ".join(z.value for z in ZoneType)
+            raise ParseError(
+                f"line {line_nb}: invalid zone type '{zone_str}', "
+                f"expected one of: {allowed}"
+            )
+
     def _parse_metadata(
-        self, line_nb: int, meta_text: str, meta_data: dict, key: str
-    ) -> dict:
+        self, line_nb: int, meta_text: str, meta_data: dict[str, str],
+        key: str
+    ) -> dict[str, str]:
         if not meta_text.endswith(']'):
             raise ParseError(
                 f"line {line_nb}: metadata block is missing "
@@ -182,7 +217,9 @@ class MapParser:
                     f"line {line_nb}: metadata tag '{meta_token}' "
                     "is missing a key"
                 )
-            allowed = CONN_META_KEYS if key == "connection" else HUB_META_KEYS
+            allowed = (
+                CONN_META_KEYS if key == CONNECTION_KEY else HUB_META_KEYS
+            )
             if meta_key not in allowed:
                 raise ParseError(
                     f"line {line_nb}: unknown metadata key '{meta_key}', "
@@ -193,19 +230,23 @@ class MapParser:
                     f"line {line_nb}: metadata key '{meta_key}' "
                     "is defined more than once"
                 )
-            if key == "hub" and meta_key == "max_drones":
-                try:
-                    max_drones = int(meta_value)
-                except ValueError:
-                    max_drones = 0
-                if max_drones <= 0:
-                    raise ParseError(
-                        f"line {line_nb}: 'max_drones' must be a "
-                        f"positive integer, got '{meta_value}'"
-                    )
+            if key == HUB_KEY and meta_key == "max_drones":
+                self._parse_capacity(line_nb, meta_key, meta_value)
             meta_data[meta_key] = meta_value
 
         return meta_data
+
+    def _parse_capacity(self, line_nb: int, meta_key: str, raw: str) -> int:
+        try:
+            capacity = int(raw)
+        except ValueError:
+            capacity = 0
+        if capacity <= 0:
+            raise ParseError(
+                f"line {line_nb}: '{meta_key}' must be a positive "
+                f"integer, got '{raw}'"
+            )
+        return capacity
 
     def _parse_connection(self, line_nb: int, key: str, value: str) -> None:
         conn_text, bracket, meta_text = value.partition('[')
@@ -233,20 +274,13 @@ class MapParser:
                 f"line {line_nb}: duplicate connection '{a}-{b}'")
         self._conn_keys.add(pair)
 
-        hub_metadata: dict[str, str] = {}
+        link_metadata: dict[str, str] = {}
         if bracket:
-            hub_metadata = self._parse_metadata(
-                line_nb, meta_text, hub_metadata, key)
+            link_metadata = self._parse_metadata(
+                line_nb, meta_text, link_metadata, key)
 
-        raw = hub_metadata.get("max_link_capacity", "1")
-        try:
-            capacity = int(raw)
-        except ValueError:
-            capacity = 0
-        if capacity <= 0:
-            raise ParseError(
-                f"line {line_nb}: 'max_link_capacity' must be a positive "
-                f"integer, got '{raw}'")
+        raw = link_metadata.get("max_link_capacity", "1")
+        capacity = self._parse_capacity(line_nb, "max_link_capacity", raw)
         self.connections.append(Connection(a, b, capacity))
 
 
