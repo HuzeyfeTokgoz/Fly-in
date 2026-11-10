@@ -1,21 +1,24 @@
 PYTHON = python3
 MAIN   = fly_in.py
+MAP   ?= maps/easy/01_linear_path.txt
 
 install:
-	$(PYTHON) -m pip install flake8 mypy
+	$(PYTHON) -m pip install -r requirements.txt
 
 run:
 	$(PYTHON) $(MAIN) $(MAP)
 
 debug:
-	$(PYTHON) -m pdb $(MAIN)
+	$(PYTHON) -m pdb $(MAIN) $(MAP)
 
 clean:
 	rm -rf __pycache__ .mypy_cache
 
 lint:
 	flake8 .
-	mypy . --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
+	mypy . --warn-return-any --warn-unused-ignores \
+		--ignore-missing-imports --disallow-untyped-defs \
+		--check-untyped-defs
 
 lint-strict:
 	flake8 .

@@ -104,6 +104,8 @@ class MapParser:
             else:
                 raise ParseError(f"line {line_nb}: unknown key '{key}'")
 
+        if self.nb_drones is None:
+            raise ParseError(f"no '{DRONES_KEY}' defined")
         if self.start is None:
             raise ParseError(f"no '{START_KEY}' defined")
         if self.end is None:
