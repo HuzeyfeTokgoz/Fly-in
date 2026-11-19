@@ -1,6 +1,14 @@
+"""The two failures the program reports to the user.
+
+They are told apart because they mean different things: a `ParseError`
+says the map file is wrong, a `UnsolvableMapError` says the map is fine
+but no schedule satisfies it.
+"""
+
+
 class ParseError(Exception):
-    pass
+    """Raised when the map file is malformed or cannot be read."""
 
 
 class UnsolvableMapError(Exception):
-    pass
+    """Raised when a well-formed map admits no schedule."""
