@@ -1,12 +1,32 @@
+"""Entry point of the drone routing simulation.
+
+Reading the map, planning the fleet and printing the schedule each live
+in their own module; this one only wires them together and turns a
+failure into a message on stdout.
+"""
+
 import sys
 
 from error import ParseError, UnsolvableMapError
 from graph import Graph
-from map_parser import Hub, MapParser, build
+from map_parser import Hub, MapParser
+from path_finder import PathFinder
+from reporter import Reporter
 
 
 class Simulation:
+    """One run of the simulation over one parsed map."""
+
     def __init__(self, data: MapParser) -> None:
+        """Build the graph the planner works on.
+
+        Args:
+            data: a parser that has already read its map file.
+
+        Raises:
+            ParseError: if the map left out the fleet size or either
+                terminal, which the planner cannot do without.
+        """
         if data.nb_drones is None or data.start is None or data.end is None:
             raise ParseError(
                 "incomplete map: drone count, start hub or end hub missing"
@@ -14,36 +34,40 @@ class Simulation:
         self.nb_drones: int = data.nb_drones
         self.start: Hub = data.start
         self.end: Hub = data.end
-        self.graph: Graph = Graph(data.all_hubs(), data.connections)
-
-    def check_solvable(self) -> None:
-        if not self.graph.is_reachable(self.start.name, self.end.name):
-            raise UnsolvableMapError(
-                f"no path connects '{self.start.name}' to "
-                f"'{self.end.name}'"
-            )
+        self.graph: Graph = Graph(data.hubs, data.connections)
 
     def run(self) -> None:
-        self.check_solvable()
-        print(
-            f"map loaded: {len(self.graph.hubs)} hubs, "
-            f"{self.nb_drones} drones, "
-            f"'{self.start.name}' -> '{self.end.name}'"
-        )
+        """Plan every drone and print the schedule it produced.
 
+        Raises:
+            UnsolvableMapError: if the map admits no schedule.
+        """
+        finder = PathFinder(self.graph)
+        plans = finder.plan_all(
+            self.nb_drones, self.start.name, self.end.name)
+        reporter = Reporter(self.graph)
+        reporter.report(plans)
 
-def main() -> None:
-    if len(sys.argv) != 2:
-        print("Usage: python3 fly_in.py <map_file>")
-        sys.exit(1)
+    @classmethod
+    def main(cls, argv: list[str]) -> None:
+        """Run one simulation over the map named on the command line.
 
-    try:
-        simulation = Simulation(build(sys.argv[1]))
-        simulation.run()
-    except (ParseError, UnsolvableMapError) as exc:
-        print("Error:", exc)
-        sys.exit(1)
+        Every failure the program knows about is caught and printed as
+        a plain message, so a bad map never shows a traceback. Nothing
+        here exits the process, which is what keeps this method
+        callable from other code.
+
+        Args:
+            argv: `sys.argv`, the program name included.
+        """
+        if len(argv) != 2:
+            print("Usage: python3 fly_in.py <map_file>")
+            return
+        try:
+            cls(MapParser.build(argv[1])).run()
+        except (ParseError, UnsolvableMapError) as exc:
+            print("Error:", exc)
 
 
 if __name__ == "__main__":
-    main()
+    Simulation.main(sys.argv)
