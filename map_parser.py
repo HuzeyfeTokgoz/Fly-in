@@ -1,3 +1,11 @@
+"""Reading of the map file into validated hubs and connections.
+
+The parser is the only place that trusts nothing: every line is
+checked as it is read, and a `ParseError` names the line and the
+cause. Whatever comes out of here is sound enough that the rest of
+the program never has to re-check the map.
+"""
+
 from dataclasses import dataclass
 from enum import Enum
 
@@ -16,6 +24,8 @@ CONN_META_KEYS = ("max_link_capacity",)
 
 
 class ZoneType(Enum):
+    """The kinds of zone a hub may be, as the `zone=` tag spells them."""
+
     NORMAL = "normal"
     BLOCKED = "blocked"
     RESTRICTED = "restricted"
@@ -24,6 +34,12 @@ class ZoneType(Enum):
 
 @dataclass
 class Hub:
+    """One zone of the map, with its place and its limits.
+
+    `max_drones` is None for the start and end zones, which hold any
+    number of drones, and 1 by default for every other hub.
+    """
+
     name: str
     x: int
     y: int
@@ -32,45 +48,76 @@ class Hub:
     max_drones: int | None = 1
 
     def can_accept(self, occupancy: int) -> bool:
-        return self.max_drones is None or occupancy < self.max_drones
+        """Tell whether one more drone fits beside `occupancy` others."""
+        if self.max_drones is None or occupancy < self.max_drones:
+            return True
+        return False
 
 
 @dataclass
 class Connection:
+    """A bidirectional link between two hubs, as the file names them."""
+
     name1: str
     name2: str
     max_link_capacity: int = 1
 
 
 class MapParser:
+    """Reads one map file and holds what it describes.
+
+    The fields start empty and are filled as the lines are read, so
+    an instance is only meaningful once `read_config` has run.
+    """
+
     def __init__(self, path: str) -> None:
+        """Prepare an empty parser for the map at `path`.
+
+        Args:
+            path: the map file to read when `read_config` is called.
+        """
         self.path = path
         self.nb_drones: int | None = None
         self.start: Hub | None = None
         self.end: Hub | None = None
         self.hubs: dict[str, Hub] = {}
         self.connections: list[Connection] = []
-        self._conn_keys: set[frozenset[str]] = set()
-        self._hub_names: set[str] = set()
+        self._conn_keys: set[tuple[str, str]] = set()
 
-    def all_hubs(self) -> dict[str, Hub]:
-        hubs: dict[str, Hub] = {}
-        if self.start is not None:
-            hubs[self.start.name] = self.start
-        if self.end is not None:
-            hubs[self.end.name] = self.end
-        hubs.update(self.hubs)
-        return hubs
+    @classmethod
+    def build(cls, path: str) -> "MapParser":
+        """Return a parser that has already read the map at `path`.
+
+        Raises:
+            ParseError: if the file cannot be read or is malformed.
+        """
+        parser = cls(path)
+        parser.read_config()
+        return parser
 
     def read_config(self) -> None:
+        """Read the whole map file and parse it.
+
+        Raises:
+            ParseError: if the file cannot be read or is malformed.
+        """
         try:
             with open(self.path, encoding="utf-8") as config_file:
                 text = config_file.read()
         except (OSError, UnicodeDecodeError) as e:
-            raise ParseError(f"Can't read file '{self.path}': {e}")
+            raise ParseError(
+                f"Can't read file '{self.path}': {e}") from e
         self.parse_line(text)
 
     def parse_line(self, text: str) -> None:
+        """Parse every line of `text` and check the map is complete.
+
+        Blank lines and comments are skipped. The drone count has to
+        come first, and a start and an end hub must both turn up.
+
+        Raises:
+            ParseError: on any malformed or missing declaration.
+        """
         for line_nb, line in enumerate(text.splitlines(), start=1):
             line = line.strip()
 
@@ -112,6 +159,11 @@ class MapParser:
             raise ParseError(f"no '{END_KEY}' defined")
 
     def _parse_nb_drones(self, line_nb: int, value: str) -> int:
+        """Return the fleet size `value` holds.
+
+        Raises:
+            ParseError: unless it is a positive integer.
+        """
         try:
             nb_drones = int(value)
         except ValueError:
@@ -124,6 +176,17 @@ class MapParser:
         return nb_drones
 
     def _parse_hub(self, line_nb: int, key: str, value: str) -> None:
+        """Parse one hub declaration and record the hub.
+
+        `key` says which of the three hub keywords introduced the
+        line, which is what decides whether the hub is a terminal.
+        A terminal keeps no capacity, since any number of drones may
+        wait in the start zone or be delivered to the end one.
+
+        Raises:
+            ParseError: on a malformed line, a duplicate name, a
+                blocked terminal or a second start or end hub.
+        """
         hub_text, bracket, meta_text = value.partition('[')
 
         data = hub_text.split()
@@ -131,7 +194,8 @@ class MapParser:
             raise ParseError(
                 f"line {line_nb}: '{key}'='<name> <x> <y>' was expected"
             )
-        if '-' in data[0]:
+        name = data[0]
+        if '-' in name:
             raise ParseError(
                 f"line {line_nb}: '-' is not allowed in hub name"
             )
@@ -147,8 +211,7 @@ class MapParser:
 
         meta_data: dict[str, str] = {}
         if bracket:
-            meta_data = self._parse_metadata(
-                line_nb, meta_text, meta_data, key)
+            meta_data = self._parse_metadata(line_nb, meta_text, key)
 
         zone = self._parse_zone_type(line_nb, meta_data.get("zone"))
         if key in TERMINAL_KEYS and zone is ZoneType.BLOCKED:
@@ -156,15 +219,17 @@ class MapParser:
                 f"line {line_nb}: '{key}' cannot be a blocked zone"
             )
 
-        # The subject ignores max_drones on the start and end hubs:
-        # both are unlimited, which None encodes here.
         max_drones: int | None = None
         if key == HUB_KEY:
-            max_drones = int(meta_data.get("max_drones", 1))
+            max_drones = self._parse_capacity(
+                line_nb, "max_drones", meta_data.get("max_drones", "1"))
 
-        hub = Hub(data[0], x, y, zone, meta_data.get("color"), max_drones)
+        hub = Hub(
+            name=name, x=x, y=y, zone=zone,
+            color=meta_data.get("color"), max_drones=max_drones,
+        )
 
-        if hub.name in self._hub_names:
+        if hub.name in self.hubs:
             raise ParseError(
                 f"line {line_nb}: zone name '{hub.name}' is already used"
             )
@@ -179,13 +244,16 @@ class MapParser:
                 raise ParseError(
                     f"line {line_nb}: '{key}' is defined more than once")
             self.end = hub
-        else:
-            self.hubs[hub.name] = hub
-        self._hub_names.add(hub.name)
+        self.hubs[hub.name] = hub
 
     def _parse_zone_type(
         self, line_nb: int, zone_str: str | None
     ) -> ZoneType:
+        """Return the zone type `zone_str` names, NORMAL if it is None.
+
+        Raises:
+            ParseError: if the name is not a known zone type.
+        """
         if not zone_str:
             return ZoneType.NORMAL
         try:
@@ -198,9 +266,18 @@ class MapParser:
             )
 
     def _parse_metadata(
-        self, line_nb: int, meta_text: str, meta_data: dict[str, str],
-        key: str
+        self, line_nb: int, meta_text: str, key: str
     ) -> dict[str, str]:
+        """Return the `key=value` tags of one metadata block.
+
+        Which keys are allowed depends on `key`, since a connection
+        and a hub accept different tags.
+
+        Raises:
+            ParseError: on a missing bracket, a malformed tag, an
+                unknown key or a key given twice.
+        """
+        meta_data: dict[str, str] = {}
         if not meta_text.endswith(']'):
             raise ParseError(
                 f"line {line_nb}: metadata block is missing "
@@ -219,9 +296,11 @@ class MapParser:
                     f"line {line_nb}: metadata tag '{meta_token}' "
                     "is missing a key"
                 )
-            allowed = (
-                CONN_META_KEYS if key == CONNECTION_KEY else HUB_META_KEYS
-            )
+            allowed: tuple[str, ...]
+            if key == CONNECTION_KEY:
+                allowed = CONN_META_KEYS
+            else:
+                allowed = HUB_META_KEYS
             if meta_key not in allowed:
                 raise ParseError(
                     f"line {line_nb}: unknown metadata key '{meta_key}', "
@@ -232,13 +311,16 @@ class MapParser:
                     f"line {line_nb}: metadata key '{meta_key}' "
                     "is defined more than once"
                 )
-            if key == HUB_KEY and meta_key == "max_drones":
-                self._parse_capacity(line_nb, meta_key, meta_value)
             meta_data[meta_key] = meta_value
 
         return meta_data
 
     def _parse_capacity(self, line_nb: int, meta_key: str, raw: str) -> int:
+        """Return the capacity `raw` holds.
+
+        Raises:
+            ParseError: unless it is a positive integer.
+        """
         try:
             capacity = int(raw)
         except ValueError:
@@ -251,6 +333,15 @@ class MapParser:
         return capacity
 
     def _parse_connection(self, line_nb: int, key: str, value: str) -> None:
+        """Parse one connection declaration and record the link.
+
+        Both hubs must already be known, so a map always defines its
+        zones before the links between them.
+
+        Raises:
+            ParseError: on a malformed pair, an unknown hub, a hub
+                linked to itself or a link declared twice.
+        """
         conn_text, bracket, meta_text = value.partition('[')
         conn_data = conn_text.strip().split('-')
 
@@ -261,7 +352,7 @@ class MapParser:
         a = conn_data[0].strip()
         b = conn_data[1].strip()
 
-        if a not in self._hub_names or b not in self._hub_names:
+        if a not in self.hubs or b not in self.hubs:
             raise ParseError(
                 f"line {line_nb}: connection references undefined hubs "
                 f"('{a}' or '{b}')")
@@ -270,7 +361,7 @@ class MapParser:
             raise ParseError(
                 f"line {line_nb}: a hub cannot connect to itself ('{a}')")
 
-        pair = frozenset([a, b])
+        pair = (a, b) if a < b else (b, a)
         if pair in self._conn_keys:
             raise ParseError(
                 f"line {line_nb}: duplicate connection '{a}-{b}'")
@@ -278,15 +369,8 @@ class MapParser:
 
         link_metadata: dict[str, str] = {}
         if bracket:
-            link_metadata = self._parse_metadata(
-                line_nb, meta_text, link_metadata, key)
+            link_metadata = self._parse_metadata(line_nb, meta_text, key)
 
         raw = link_metadata.get("max_link_capacity", "1")
         capacity = self._parse_capacity(line_nb, "max_link_capacity", raw)
         self.connections.append(Connection(a, b, capacity))
-
-
-def build(path: str) -> MapParser:
-    parser = MapParser(path)
-    parser.read_config()
-    return parser
