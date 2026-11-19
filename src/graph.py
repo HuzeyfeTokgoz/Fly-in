@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from map_parser import Connection, Hub, ZoneType
+from src.map_parser import Connection, Hub, ZoneType
 
 
 @dataclass

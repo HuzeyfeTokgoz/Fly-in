@@ -9,8 +9,8 @@ drone sees those bookings as occupied space.
 import heapq
 from dataclasses import dataclass, field
 
-from error import UnsolvableMapError
-from graph import Edge, Graph
+from src.error import UnsolvableMapError
+from src.graph import Edge, Graph
 
 State = tuple[str, int]
 

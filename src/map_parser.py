@@ -9,7 +9,7 @@ the program never has to re-check the map.
 from dataclasses import dataclass
 from enum import Enum
 
-from error import ParseError
+from src.error import ParseError
 
 START_KEY = "start_hub"
 END_KEY = "end_hub"
