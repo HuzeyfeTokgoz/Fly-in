@@ -8,7 +8,8 @@ project is the launcher that calls into it.
 
 from src.error import ParseError, UnsolvableMapError
 from src.graph import Graph
-from src.map_parser import Hub, MapParser
+from src.map_parser import MapParser
+from src.models import Hub
 from src.path_finder import PathFinder
 from src.reporter import Reporter
 
