@@ -183,24 +183,26 @@ class PathFinder:
     def _build_plan(self, origin: dict[State, Origin], end: State) -> Plan:
         """Walk the origin chain back from `end` and build the plan.
 
-        Only the turns the drone moves become steps. A move into a
-        restricted zone spans two turns and yields two: the connection
-        on the departure turn, then the hub on arrival.
+        A waiting turn yields no step; a move into a restricted zone
+        yields two, the link on departure then the hub on arrival.
         """
         chain: list[tuple[State, Edge | None]] = []
-        state: State | None = end
-        while state is not None:
+        state = end
+        while True:
             came_from = origin[state]
-            chain.append((state, came_from[1] if came_from else None))
-            state = came_from[0] if came_from else None
+            if came_from is None:
+                chain.append((state, None))
+                break
+            previous, edge = came_from
+            chain.append((state, edge))
+            state = previous
         chain.reverse()
 
         plan = Plan()
-        for reached, edge in chain:
-            hub, turn = reached
+        start, _ = chain[0]
+        plan.route.append(start)
+        for (hub, turn), edge in chain[1:]:
             if edge is None:
-                if not plan.route:
-                    plan.route.append((hub, turn))
                 continue
             plan.route.append((hub, turn))
             if self.graph.move_cost(hub) > 1:
