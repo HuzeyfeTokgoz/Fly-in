@@ -1,16 +1,9 @@
 """Resolution of a map's `color=` tag to a terminal colour code.
 
-The subject puts no fixed list on the tag: any single word is valid.
-Rather than keep a table of the handful of names the shipped maps use
-and print every other word plain, the name is resolved through
-`webcolors`, which holds the 147 names of the CSS3 palette. A
-`#rrggbb` literal is accepted too, since it is a single word and
-leaves nothing to guess.
-
-The terminal is addressed in 256-colour mode, which every terminal
-reporting `xterm-256color` supports. That palette holds 240 usable
-shades, so a name resolves to the nearest one rather than to its exact
-RGB; on a zone name the difference does not show.
+The subject allows any single word, so the name is looked up in the
+147 CSS3 names `webcolors` holds rather than in a short table of our
+own; a `#rrggbb` literal is taken too. The 256-colour palette has 240
+usable shades, so the answer is the nearest of those.
 """
 
 import webcolors
@@ -28,20 +21,13 @@ class Palette:
     CUBE_LEVELS = (0, 95, 135, 175, 215, 255)
 
     def __init__(self) -> None:
-        """Build the code-to-RGB palette the matching runs against.
-
-        The answer is cached per name, since one map uses a handful of
-        colours but prints them on thousands of lines.
-        """
+        """Build the code-to-RGB palette the matching runs against."""
         self._palette: dict[int, tuple[int, int, int]] = self._build()
-        self._cache: dict[str, int | None] = {}
 
     def _build(self) -> dict[int, tuple[int, int, int]]:
         """Return the RGB of every code the matching may choose.
 
-        Codes 16 to 231 are the colour cube, one entry per combination
-        of `CUBE_LEVELS`. Codes 232 to 255 are a grey ramp, each step
-        ten lighter than the one before, starting at 8.
+        Codes 16 to 231 are the colour cube, 232 to 255 a grey ramp.
         """
         palette: dict[int, tuple[int, int, int]] = {}
         for r, red in enumerate(self.CUBE_LEVELS):
@@ -56,10 +42,8 @@ class Palette:
     def _rgb_of(self, text: str) -> tuple[int, int, int] | None:
         """Return the RGB `text` names, or None if it names no colour.
 
-        A `#rrggbb` literal goes through `webcolors.hex_to_rgb`, any
-        other word through `webcolors.name_to_rgb`, which matches
-        without regard to case. Both raise `ValueError` on a word that
-        names no colour, and that is the None this returns.
+        Case does not matter, and `webcolors` raises `ValueError` on a
+        word that names nothing, which is the None returned here.
         """
         try:
             if text.startswith("#"):
@@ -73,8 +57,7 @@ class Palette:
     def _nearest(self, rgb: tuple[int, int, int]) -> int:
         """Return the code of the palette entry closest to `rgb`.
 
-        Closeness is the squared distance over the three channels,
-        which needs no square root to be compared.
+        Closeness is the squared distance over the three channels.
         """
         best_code = 16
         best_gap: int | None = None
@@ -87,11 +70,19 @@ class Palette:
     def code_for(self, text: str) -> int | None:
         """Return the ANSI code for `text`, or None if it names none.
 
-        A word that is no colour at all comes back as None and is
-        printed plain, which is what the subject's "any single word"
-        rule leaves open.
+        A word that is no colour comes back as None and prints plain.
         """
-        if text not in self._cache:
-            rgb = self._rgb_of(text)
-            self._cache[text] = None if rgb is None else self._nearest(rgb)
-        return self._cache[text]
+        rgb = self._rgb_of(text)
+        if rgb is None:
+            return None
+        return self._nearest(rgb)
+
+    def hex_for(self, text: str) -> str | None:
+        """Return `text` as `#rrggbb`, or None if it names no colour.
+
+        A window is not held to 240 shades, so this is the exact RGB.
+        """
+        rgb = self._rgb_of(text)
+        if rgb is None:
+            return None
+        return f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"

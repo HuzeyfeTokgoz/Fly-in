@@ -1,9 +1,7 @@
 """Reading of the map file into validated hubs and connections.
 
-The parser is the only place that trusts nothing: every line is
-checked as it is read, and a `ParseError` names the line and the
-cause. Whatever comes out of here is sound enough that the rest of
-the program never has to re-check the map.
+Every line is checked as it is read and a `ParseError` names the line
+and the cause, so the rest of the program never re-checks the map.
 """
 
 from src.error import ParseError
@@ -24,16 +22,12 @@ CONN_META_KEYS = ("max_link_capacity",)
 class MapParser:
     """Reads one map file and holds what it describes.
 
-    The fields start empty and are filled as the lines are read, so
-    an instance is only meaningful once `read_config` has run.
+    The fields fill as the lines are read, so an instance is only
+    meaningful once `read_config` has run.
     """
 
     def __init__(self, path: str) -> None:
-        """Prepare an empty parser for the map at `path`.
-
-        Args:
-            path: the map file to read when `read_config` is called.
-        """
+        """Prepare an empty parser for the map at `path`."""
         self.path = path
         self.nb_drones: int | None = None
         self.start: Hub | None = None
@@ -70,8 +64,8 @@ class MapParser:
     def parse_line(self, text: str) -> None:
         """Parse every line of `text` and check the map is complete.
 
-        Blank lines and comments are skipped. The drone count has to
-        come first, and a start and an end hub must both turn up.
+        Blank lines and comments are skipped, the drone count comes
+        first, and both terminals must turn up.
 
         Raises:
             ParseError: on any malformed or missing declaration.
@@ -117,11 +111,7 @@ class MapParser:
             raise ParseError(f"no '{END_KEY}' defined")
 
     def _parse_nb_drones(self, line_nb: int, value: str) -> int:
-        """Return the fleet size `value` holds.
-
-        Raises:
-            ParseError: unless it is a positive integer.
-        """
+        """Return the fleet size `value` holds, if it is positive."""
         try:
             nb_drones = int(value)
         except ValueError:
@@ -136,10 +126,9 @@ class MapParser:
     def _parse_hub(self, line_nb: int, key: str, value: str) -> None:
         """Parse one hub declaration and record the hub.
 
-        `key` says which of the three hub keywords introduced the
-        line, which is what decides whether the hub is a terminal.
-        A terminal keeps no capacity, since any number of drones may
-        wait in the start zone or be delivered to the end one.
+        `key` is the keyword that introduced the line, which says
+        whether the hub is a terminal. A terminal keeps no capacity,
+        since any number of drones may wait in it.
 
         Raises:
             ParseError: on a malformed line, a duplicate name, a
@@ -207,11 +196,7 @@ class MapParser:
     def _parse_zone_type(
         self, line_nb: int, zone_str: str | None
     ) -> ZoneType:
-        """Return the zone type `zone_str` names, NORMAL if it is None.
-
-        Raises:
-            ParseError: if the name is not a known zone type.
-        """
+        """Return the zone type `zone_str` names, NORMAL if None."""
         if not zone_str:
             return ZoneType.NORMAL
         try:
@@ -228,8 +213,8 @@ class MapParser:
     ) -> dict[str, str]:
         """Return the `key=value` tags of one metadata block.
 
-        Which keys are allowed depends on `key`, since a connection
-        and a hub accept different tags.
+        A hub and a connection accept different tags, which is what
+        `key` decides.
 
         Raises:
             ParseError: on a missing bracket, a malformed tag, an
@@ -274,11 +259,7 @@ class MapParser:
         return meta_data
 
     def _parse_capacity(self, line_nb: int, meta_key: str, raw: str) -> int:
-        """Return the capacity `raw` holds.
-
-        Raises:
-            ParseError: unless it is a positive integer.
-        """
+        """Return the capacity `raw` holds, if it is positive."""
         try:
             capacity = int(raw)
         except ValueError:
@@ -293,8 +274,8 @@ class MapParser:
     def _parse_connection(self, line_nb: int, key: str, value: str) -> None:
         """Parse one connection declaration and record the link.
 
-        Both hubs must already be known, so a map always defines its
-        zones before the links between them.
+        Both hubs must already be known, so a map defines its zones
+        before the links between them.
 
         Raises:
             ParseError: on a malformed pair, an unknown hub, a hub

@@ -9,8 +9,7 @@ from src.models import Connection, Hub, ZoneType
 class Edge:
     """An undirected link between two hubs.
 
-    The source/target order is only the order the map was read in and
-    carries no meaning.
+    The source/target order is only the order the map was read in.
     """
 
     source: str
@@ -22,11 +21,7 @@ class Edge:
         return f"{self.source}-{self.target}"
 
     def other(self, name: str) -> str:
-        """Return the end of the link that is not `name`.
-
-        Raises:
-            ValueError: if `name` is not one of the two ends.
-        """
+        """Return the end of the link that is not `name`."""
         if name == self.source:
             return self.target
         if name == self.target:
@@ -39,24 +34,14 @@ class Graph:
     """Hubs indexed by name, plus the edges touching each hub.
 
     `adjacency` maps a hub name to its edges, so neighbours are found
-    without scanning the whole connection list::
-
-        adjacency = {
-            "A": [e1, e2],
-            "B": [e1, e3],   # e1 is the very same object as in "A"
-            "C": [e2, e3],
-        }
+    without scanning the whole connection list. Both ends of a link
+    hold the very same `Edge`, so its capacity is one number.
     """
 
     def __init__(
         self, hubs: dict[str, Hub], connections: list[Connection]
     ) -> None:
-        """Index `connections` by hub name.
-
-        Args:
-            hubs: every hub of the map, keyed by name.
-            connections: the links between them, as parsed.
-        """
+        """Index `connections` by hub name."""
         self.hubs: dict[str, Hub] = dict(hubs)
         self.adjacency: dict[str, list[Edge]] = {
             name: [] for name in self.hubs
@@ -75,11 +60,7 @@ class Graph:
         return self.hubs[name].zone is ZoneType.PRIORITY
 
     def edge_between(self, name1: str, name2: str) -> Edge:
-        """Return the link joining the two hubs.
-
-        Raises:
-            ValueError: if no connection joins them.
-        """
+        """Return the link joining the two hubs."""
         for edge in self.adjacency[name1]:
             if edge.other(name1) == name2:
                 return edge
@@ -89,9 +70,8 @@ class Graph:
     def reachable_from(self, name: str) -> set[str]:
         """Return every hub reachable from `name`, blocked ones aside.
 
-        The walk ignores turns and capacities, so it answers only
-        whether the map joins two hubs at all. A map may well be
-        connected and still be unsolvable for other reasons.
+        Turns and capacities are ignored, so a connected map may still
+        be unsolvable.
         """
         seen = {name}
         pending = [name]

@@ -1,9 +1,4 @@
-"""What a map describes: its kinds of zone, its hubs and its links.
-
-These carry no parsing and no rules of their own. The parser builds
-them once a line has been checked, and every later module reads them
-as settled facts, which is why they live apart from the reader.
-"""
+"""What a map describes: its kinds of zone, its hubs and its links."""
 
 from dataclasses import dataclass
 from enum import Enum
