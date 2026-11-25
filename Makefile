@@ -4,23 +4,21 @@ VPY    = $(VENV)/bin/python
 MAIN   = fly_in.py
 MAP   ?= maps/easy/01_linear_path.txt
 
-# The project is installed into a virtual environment rather than the
-# system interpreter, which recent distributions refuse to write to
-# (PEP 668). Every other rule runs through that same interpreter, so a
-# plain `make run` works right after `make install`.
 install:
 	$(PYTHON) -m venv $(VENV)
-	$(VPY) -m pip install --upgrade pip
 	$(VPY) -m pip install -r requirements.txt
 
 run:
 	$(VPY) $(MAIN) $(MAP)
 
+bench:
+	$(VPY) benchmark.py
+
 debug:
 	$(VPY) -m pdb $(MAIN) $(MAP)
 
 clean:
-	rm -rf __pycache__ .mypy_cache
+	rm -rf __pycache__ .mypy_cache src/__pycache__
 
 lint:
 	$(VPY) -m flake8 .
@@ -32,4 +30,4 @@ lint-strict:
 	$(VPY) -m flake8 .
 	$(VPY) -m mypy . --strict
 
-.PHONY: install run debug clean lint lint-strict
+.PHONY: install run bench debug clean lint lint-strict

@@ -1,9 +1,4 @@
-"""The two failures the program reports to the user.
-
-They are told apart because they mean different things: a `ParseError`
-says the map file is wrong, a `UnsolvableMapError` says the map is fine
-but no schedule satisfies it.
-"""
+"""The two failures the program reports to the user."""
 
 
 class ParseError(Exception):
