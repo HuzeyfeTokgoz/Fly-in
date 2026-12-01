@@ -15,11 +15,7 @@ class ZoneType(Enum):
 
 @dataclass
 class Hub:
-    """One zone of the map, with its place and its limits.
-
-    `max_drones` is None for the start and end zones, which hold any
-    number of drones, and 1 by default for every other hub.
-    """
+    """One zone of the map; `max_drones` is None for the two terminals."""
 
     name: str
     x: int

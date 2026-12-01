@@ -7,10 +7,7 @@ from src.models import Connection, Hub, ZoneType
 
 @dataclass
 class Edge:
-    """An undirected link between two hubs.
-
-    The source/target order is only the order the map was read in.
-    """
+    """An undirected link between two hubs."""
 
     source: str
     target: str
@@ -31,12 +28,7 @@ class Edge:
 
 
 class Graph:
-    """Hubs indexed by name, plus the edges touching each hub.
-
-    `adjacency` maps a hub name to its edges, so neighbours are found
-    without scanning the whole connection list. Both ends of a link
-    hold the very same `Edge`, so its capacity is one number.
-    """
+    """Hubs indexed by name, plus the edges touching each hub."""
 
     def __init__(
         self, hubs: dict[str, Hub], connections: list[Connection]
@@ -59,6 +51,12 @@ class Graph:
         """Tell whether the hub is a preferred zone."""
         return self.hubs[name].zone is ZoneType.PRIORITY
 
+    def move_cost(self, name: str) -> int:
+        """Return how many turns moving into the hub takes."""
+        if self.hubs[name].zone is ZoneType.RESTRICTED:
+            return 2
+        return 1
+
     def edge_between(self, name1: str, name2: str) -> Edge:
         """Return the link joining the two hubs."""
         for edge in self.adjacency[name1]:
@@ -68,11 +66,7 @@ class Graph:
             f"no connection between '{name1}' and '{name2}'")
 
     def reachable_from(self, name: str) -> set[str]:
-        """Return every hub reachable from `name`, blocked ones aside.
-
-        Turns and capacities are ignored, so a connected map may still
-        be unsolvable.
-        """
+        """Return every hub reachable from `name`, blocked ones aside."""
         seen = {name}
         pending = [name]
         while pending:
@@ -84,9 +78,3 @@ class Graph:
                 seen.add(neighbour)
                 pending.append(neighbour)
         return seen
-
-    def move_cost(self, name: str) -> int:
-        """Return how many turns moving into the hub takes."""
-        if self.hubs[name].zone is ZoneType.RESTRICTED:
-            return 2
-        return 1
