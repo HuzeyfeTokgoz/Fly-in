@@ -11,9 +11,6 @@ install:
 run:
 	$(VPY) $(MAIN) $(MAP)
 
-bench:
-	$(VPY) benchmark.py
-
 debug:
 	$(VPY) -m pdb $(MAIN) $(MAP)
 
@@ -30,4 +27,4 @@ lint-strict:
 	$(VPY) -m flake8 .
 	$(VPY) -m mypy . --strict
 
-.PHONY: install run bench debug clean lint lint-strict
+.PHONY: install run debug clean lint lint-strict
