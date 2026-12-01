@@ -17,10 +17,7 @@ class Reporter:
         self.palette = Palette()
 
     def _code_of(self, place: str) -> int | None:
-        """Return the ANSI colour code of `place`, None if it has none.
-
-        A connection name is not a hub and so has no colour of its own.
-        """
+        """Return the ANSI colour code of `place`, None if it has none."""
         hub = self.graph.hubs.get(place)
         if hub is None or hub.color is None:
             return None
