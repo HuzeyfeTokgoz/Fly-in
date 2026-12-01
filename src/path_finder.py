@@ -1,9 +1,4 @@
-"""Turn-by-turn planning of drone routes over the graph.
-
-A search state is a hub plus the turn the drone stands in it, so
-waiting is just another move. Every route found is booked, and the
-next drone sees those bookings as occupied space.
-"""
+"""Turn-by-turn planning of drone routes over the graph."""
 
 import heapq
 from dataclasses import dataclass, field
@@ -81,11 +76,7 @@ class PathFinder:
         self.max_turn = self.horizon(1)
 
     def horizon(self, nb_drones: int) -> int:
-        """Return the turn at which the search gives up.
-
-        A drone may have to let the whole fleet through ahead of it at
-        two turns per hub, so no schedule reaches 2 * (drones + hubs).
-        """
+        """Return the turn at which the search gives up."""
         return 2 * (nb_drones + len(self.graph.hubs)) + 10
 
     def plan_all(self, nb_drones: int, start: str, end: str) -> list[Plan]:
@@ -108,13 +99,7 @@ class PathFinder:
         return plans
 
     def plan_one(self, start: str, end: str) -> Plan | None:
-        """Search the earliest route from `start` to `end`, or None.
-
-        The frontier is ordered by arrival turn first, so the route
-        that reaches `end` first is the earliest one. `plain_zones`
-        counts the zones that are *not* priority and only breaks ties
-        between equal turns, so a priority zone never costs a turn.
-        """
+        """Search the earliest route from `start` to `end`, or None."""
         frontier: list[tuple[int, int, str]] = [(0, 0, start)]
         origin: dict[State, Origin] = {(start, 0): None}
         best_plain: dict[State, int] = {(start, 0): 0}
@@ -153,21 +138,13 @@ class PathFinder:
         return None
 
     def _plain_cost(self, name: str) -> int:
-        """Return 0 for a priority zone and 1 for every other zone.
-
-        Counting the zones that are *not* priority is what lets the
-        search keep preferring the smaller number, as it does for turns.
-        """
+        """Return 0 for a priority zone and 1 for every other zone."""
         if self.graph.is_priority(name):
             return 0
         return 1
 
     def _arrival_turn(self, state: State, edge: Edge) -> int | None:
-        """Return the turn a drone lands on after crossing `edge`.
-
-        None when the far hub is blocked, the link is full on the
-        departure turn, or the hub has no room on the arrival turn.
-        """
+        """Return the turn a drone lands on after crossing `edge`."""
         hub, turn = state
         target = edge.other(hub)
         if self.graph.is_blocked(target):
@@ -181,11 +158,7 @@ class PathFinder:
         return arrival
 
     def _build_plan(self, origin: dict[State, Origin], end: State) -> Plan:
-        """Walk the origin chain back from `end` and build the plan.
-
-        A waiting turn yields no step; a move into a restricted zone
-        yields two, the link on departure then the hub on arrival.
-        """
+        """Walk the origin chain back from `end` and build the plan."""
         chain: list[tuple[State, Edge | None]] = []
         state = end
         while True:

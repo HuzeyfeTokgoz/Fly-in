@@ -1,8 +1,4 @@
-"""Reading of the map file into validated hubs and connections.
-
-Every line is checked as it is read and a `ParseError` names the line
-and the cause, so the rest of the program never re-checks the map.
-"""
+"""Reading of the map file into validated hubs and connections."""
 
 from src.error import ParseError
 from src.models import Connection, Hub, ZoneType
@@ -20,11 +16,7 @@ CONN_META_KEYS = ("max_link_capacity",)
 
 
 class MapParser:
-    """Reads one map file and holds what it describes.
-
-    The fields fill as the lines are read, so an instance is only
-    meaningful once `read_config` has run.
-    """
+    """Reads one map file and holds what it describes."""
 
     def __init__(self, path: str) -> None:
         """Prepare an empty parser for the map at `path`."""
@@ -38,21 +30,13 @@ class MapParser:
 
     @classmethod
     def build(cls, path: str) -> "MapParser":
-        """Return a parser that has already read the map at `path`.
-
-        Raises:
-            ParseError: if the file cannot be read or is malformed.
-        """
+        """Return a parser that has already read the map at `path`."""
         parser = cls(path)
         parser.read_config()
         return parser
 
     def read_config(self) -> None:
-        """Read the whole map file and parse it.
-
-        Raises:
-            ParseError: if the file cannot be read or is malformed.
-        """
+        """Read the whole map file and parse it."""
         try:
             with open(self.path, encoding="utf-8") as config_file:
                 text = config_file.read()
@@ -62,14 +46,7 @@ class MapParser:
         self.parse_line(text)
 
     def parse_line(self, text: str) -> None:
-        """Parse every line of `text` and check the map is complete.
-
-        Blank lines and comments are skipped, the drone count comes
-        first, and both terminals must turn up.
-
-        Raises:
-            ParseError: on any malformed or missing declaration.
-        """
+        """Parse every line of `text` and check the map is complete."""
         for line_nb, line in enumerate(text.splitlines(), start=1):
             line = line.strip()
 
@@ -124,16 +101,7 @@ class MapParser:
         return nb_drones
 
     def _parse_hub(self, line_nb: int, key: str, value: str) -> None:
-        """Parse one hub declaration and record the hub.
-
-        `key` is the keyword that introduced the line, which says
-        whether the hub is a terminal. A terminal keeps no capacity,
-        since any number of drones may wait in it.
-
-        Raises:
-            ParseError: on a malformed line, a duplicate name, a
-                blocked terminal or a second start or end hub.
-        """
+        """Parse one hub declaration and record the hub."""
         hub_text, bracket, meta_text = value.partition('[')
 
         data = hub_text.split()
@@ -211,15 +179,7 @@ class MapParser:
     def _parse_metadata(
         self, line_nb: int, meta_text: str, key: str
     ) -> dict[str, str]:
-        """Return the `key=value` tags of one metadata block.
-
-        A hub and a connection accept different tags, which is what
-        `key` decides.
-
-        Raises:
-            ParseError: on a missing bracket, a malformed tag, an
-                unknown key or a key given twice.
-        """
+        """Return the `key=value` tags of one metadata block."""
         meta_data: dict[str, str] = {}
         if not meta_text.endswith(']'):
             raise ParseError(
@@ -272,15 +232,7 @@ class MapParser:
         return capacity
 
     def _parse_connection(self, line_nb: int, key: str, value: str) -> None:
-        """Parse one connection declaration and record the link.
-
-        Both hubs must already be known, so a map defines its zones
-        before the links between them.
-
-        Raises:
-            ParseError: on a malformed pair, an unknown hub, a hub
-                linked to itself or a link declared twice.
-        """
+        """Parse one connection declaration and record the link."""
         conn_text, bracket, meta_text = value.partition('[')
         conn_data = conn_text.strip().split('-')
 
