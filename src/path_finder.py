@@ -21,7 +21,8 @@ class Step:
 
 @dataclass
 class Plan:
-    """The route of a single drone: printed steps, plus hub-turn pairs."""
+    """The route of a single drone: printed steps, plus hub-turn pairs.
+    steps: reporter class <-> route: ReservationTable class"""
 
     steps: list[Step] = field(default_factory=list)
     route: list[tuple[str, int]] = field(default_factory=list)

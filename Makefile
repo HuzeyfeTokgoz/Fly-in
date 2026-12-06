@@ -1,11 +1,11 @@
 PYTHON = python3
 VENV   = .venv
-VPY    = $(VENV)/bin/python
+VPY    = @$(VENV)/bin/python
 MAIN   = fly_in.py
 MAP   ?= maps/easy/01_linear_path.txt
 
 install:
-	$(PYTHON) -m venv $(VENV)
+	$(PYTHON) -m virtualenv $(VENV)
 	$(VPY) -m pip install -r requirements.txt
 
 run:
