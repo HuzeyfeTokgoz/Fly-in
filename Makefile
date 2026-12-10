@@ -15,7 +15,7 @@ debug:
 	$(VPY) -m pdb $(MAIN) $(MAP)
 
 clean:
-	rm -rf __pycache__ .mypy_cache src/__pycache__
+	rm -rf __pycache__ .mypy_cache src/__pycache__ .venv/
 
 lint:
 	$(VPY) -m flake8 .
